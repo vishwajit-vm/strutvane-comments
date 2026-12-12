@@ -1,0 +1,160 @@
+{
+  "name": "@strutvane/comments",
+  "version": "0.0.0",
+  "description": "Threaded comments, @mentions and reactions on any record of a Strutvane app: tenant-scoped, authorized through the app's policies, plain text only (XSS-safe by design).",
+  "keywords": [
+    "strutvane",
+    "comments",
+    "threads",
+    "mentions",
+    "reactions",
+    "collaboration"
+  ],
+  "homepage": "https://github.com/vishwajit-vm/strutvane-comments#readme",
+  "bugs": {
+    "url": "https://github.com/vishwajit-vm/strutvane-comments/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vishwajit-vm/strutvane-comments.git"
+  },
+  "license": "MIT",
+  "author": "Vishwajit Mall",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./provider": {
+      "types": "./dist/provider.d.mts",
+      "default": "./dist/provider.mjs"
+    },
+    "./installer": {
+      "types": "./dist/installer.d.mts",
+      "default": "./dist/installer.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24.3"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11.19.0",
+      "onFail": "error"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "build": "tsdown",
+    "ci": "biome check . && tsc --noEmit && vitest run --coverage && tsdown",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release": "changeset publish",
+    "test:perf": "vitest run --config vitest.perf.config.ts"
+  },
+  "peerDependencies": {
+    "@strutvane/framework": "^0.4.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.7",
+    "@changesets/cli": "3.0.3",
+    "@electric-sql/pglite": "0.5.16",
+    "@strutvane/framework": "0.4.2",
+    "@types/node": "24.19.2",
+    "@vitest/coverage-v8": "5.1.0",
+    "fast-check": "4.10.2",
+    "tsdown": "0.23.7",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  },
+  "strutvane": {
+    "manifestVersion": 1,
+    "id": "comments",
+    "displayName": "Comments",
+    "description": "Threaded comments, @mentions and reactions on any record",
+    "category": "content",
+    "tags": [
+      "comments",
+      "mentions",
+      "reactions"
+    ],
+    "kind": "package",
+    "docs": "https://github.com/vishwajit-vm/strutvane-comments#readme",
+    "framework": "^0.4.0",
+    "compat": "^0.4.0",
+    "installer": "./dist/installer.mjs",
+    "installs": {
+      "config": [
+        "config/comments.ts"
+      ],
+      "env": [
+        {
+          "key": "COMMENTS_ENABLED",
+          "description": "Serve the comments API for the records listed in config/comments.ts",
+          "secret": false
+        },
+        {
+          "key": "COMMENTS_MAX_LENGTH",
+          "description": "Longest comment body, in characters",
+          "secret": false
+        }
+      ],
+      "migrations": [
+        "create_comments_tables"
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/api/comments/{subjectType}/{subjectId}"
+        },
+        {
+          "method": "POST",
+          "path": "/api/comments/{subjectType}/{subjectId}"
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/comments/{subjectType}/{subjectId}/{commentId}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/comments/{subjectType}/{subjectId}/{commentId}"
+        },
+        {
+          "method": "PUT",
+          "path": "/api/comments/{subjectType}/{subjectId}/{commentId}/reaction"
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/comments/{subjectType}/{subjectId}/{commentId}/reaction"
+        }
+      ],
+      "providers": [
+        "@strutvane/comments/provider"
+      ]
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": false
+  }
+}
