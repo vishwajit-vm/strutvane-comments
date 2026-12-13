@@ -12,7 +12,10 @@ import { COMMENTS_MESSAGES_EN, formatMessage } from '../src/messages.ts'
 
 const catalog = COMMENTS_MESSAGES_EN
 
-const request = (body: BodyInit | null, headers: Record<string, string> = {}) =>
+const request = (
+  body: string | Uint8Array | ReadableStream<Uint8Array> | null,
+  headers: Record<string, string> = {},
+) =>
   new Request('http://localhost/x', {
     method: 'POST',
     body,
