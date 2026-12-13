@@ -248,6 +248,9 @@ export function safeHref(raw: string): string | undefined {
   if (href.startsWith('/')) return href.startsWith('//') ? undefined : href
   const scheme = /^([A-Za-z][A-Za-z0-9+.-]{0,15}):/.exec(href)?.[1]?.toLowerCase()
   if (scheme !== 'https' && scheme !== 'http' && scheme !== 'mailto') return undefined
+  // Exactly two slashes and a host: `https:///host` and `https:/host` are repaired by URL parsers
+  // in different ways, and a link must mean the same thing to every reader.
+  if (scheme !== 'mailto' && !/^[A-Za-z]+:\/\/[^/]/.test(href)) return undefined
   let url: URL
   try {
     url = new URL(href)
