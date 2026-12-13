@@ -34,7 +34,7 @@ The installer writes `config/comments.ts`, `app/policies/comment.policy.ts`, the
    app.container.value(SubjectResolverToken, modelResolver({ invoices: Invoice, tickets: SupportTicket, users: User }))
    ```
 
-   A model without global scopes or accessors its policy relies on may instead say `invoices: { plainRows: true }` (and `mentions: { plainRows: true }` for users). A listed table with neither stops the boot. Only list tables whose keys are never reused (auto-increment ids, UUIDs): comments stay when a record is hard-deleted.
+   A model without global scopes or accessors its policy relies on may instead say `invoices: { plainRows: true }` (and `mentions: { plainRows: true }` for users). A listed table with neither stops the boot. Subjects and users need an `id` primary key (`t.id()` or `t.uuid('id')`, what every Strutvane migration writes): a record is looked up and threaded by it. Only list tables whose keys are never reused (auto-increment ids, UUIDs): comments stay when a record is hard-deleted.
 
 2. Say who may write, in that model's policy. `view` already decides who reads the thread; `comment` decides who writes. A missing method denies, so read-only roles stay read-only:
 

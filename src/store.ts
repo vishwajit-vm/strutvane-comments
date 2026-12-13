@@ -402,8 +402,11 @@ export class CommentStore {
     readonly options: { readonly tenantId?: string }
   } {
     const column = tenantColumnOf(this.#reactions)
-    if (column === undefined) return { where: sql``, options: {} }
     const tenant = this.#tenant()
+    // No tenant column: still run in the active tenant when there is one, so any row-level
+    // security on the table (a hand-written tenant column) sees it.
+    if (column === undefined)
+      return { where: sql``, options: tenant === undefined ? {} : { tenantId: tenant } }
     if (tenant === undefined)
       throw Object.assign(new Error('A tenant is required for the comments tables.'), {
         name: 'TenantRequiredError',
