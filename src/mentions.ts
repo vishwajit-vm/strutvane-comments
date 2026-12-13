@@ -13,8 +13,7 @@
  */
 import type { AuthUser, PolicyRegistry } from '@strutvane/framework'
 import { type Token, token } from '@strutvane/framework/core'
-import { keyText, keyValue } from './names.ts'
-import { type ModelRow, type RowModel, rowModel } from './orm.ts'
+import { keyText } from './names.ts'
 import { may } from './policy.ts'
 import type { MentionSettings } from './settings.ts'
 import type { SubjectRef } from './store.ts'
@@ -57,45 +56,48 @@ export const MentionResolverToken: Token<MentionResolver> = token<MentionResolve
 )
 
 /**
- * The default resolver: each id is loaded from the users table through the ORM, and the user
- * model's policy is asked `settings.ability` with the author as the user and the mentioned user's
- * row as the record. Only a literal `true` keeps an id.
- *
- * Integer-looking ids and the others are looked up in two queries, each allowed to fail on its own:
- * PostgreSQL refuses to compare an integer key with text, and such an id can't exist anyway.
+ * The default resolver: each id is loaded with `load` (the app's own user model through its
+ * `SubjectResolverToken`, or plain rows of the users table when `mentions.plainRows` is on), and
+ * the user model's policy is asked `settings.ability` with the author as the user and the
+ * mentioned user as the record. Only a literal `true` keeps an id; a load that fails or finds
+ * nothing drops it, exactly like a refusal. At most `mentions.max` loads per comment.
  *
  * @example
- * const resolver = policyMentionResolver(settings.mentions, () => app.make(PolicyRegistryToken))
+ * const resolver = policyMentionResolver(settings.mentions, () => registry, (id) => User.find(id))
  */
 export function policyMentionResolver(
   settings: MentionSettings,
   policies: () => PolicyRegistry,
-  users: RowModel = rowModel(settings.table),
+  load: (id: string) => Promise<object | undefined>,
 ): MentionResolver {
   return {
     async resolve(ids, context) {
-      if (ids.length === 0) return []
-      const numeric = ids.filter((id) => typeof keyValue(id) === 'number')
-      const other = ids.filter((id) => typeof keyValue(id) !== 'number')
-      const rows = [...(await load(users, numeric.map(keyValue))), ...(await load(users, other))]
       const registry = policies()
-      const allowed = new Set<string>()
-      for (const row of rows) {
-        const id = keyText(row['id'])
-        if (id === undefined || !ids.includes(id)) continue
-        if (await may(registry, settings.model, settings.ability, context.author, row))
-          allowed.add(id)
+      const allowed: string[] = []
+      for (const id of ids) {
+        let user: object | undefined
+        try {
+          user = await load(id)
+        } catch {
+          user = undefined
+        }
+        if (user === undefined) continue
+        // The record must be the user the token named (a resolver can't swap in someone else).
+        if (keyText((user as { readonly id?: unknown }).id) !== id) continue
+        if (await may(registry, settings.model, settings.ability, context.author, user))
+          allowed.push(id)
       }
-      return ids.filter((id) => allowed.has(id))
+      return allowed
     },
   }
 }
 
-async function load(users: RowModel, keys: readonly unknown[]): Promise<ModelRow[]> {
-  if (keys.length === 0) return []
-  try {
-    return await users.query().whereIn('id', keys).get()
-  } catch {
-    return []
-  }
-}
+/**
+ * A resolver that resolves nothing: used when the app gave no way to load users the app's way
+ * (no `SubjectResolverToken` for the users table and `mentions.plainRows` off). Mentions then stay
+ * plain text; the provider warns at boot.
+ *
+ * @example
+ * await noMentions.resolve(['7'], context) // []
+ */
+export const noMentions: MentionResolver = Object.freeze({ resolve: async () => [] })

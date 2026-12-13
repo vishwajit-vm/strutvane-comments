@@ -45,6 +45,12 @@ import {
 import { afterEach } from 'vitest'
 import { MIGRATION_FILE_NAME, migrationSource } from '../../src/install/stubs.ts'
 import { CommentsServiceProvider } from '../../src/provider.ts'
+import { type FindableModel, modelResolver, SubjectResolverToken } from '../../src/subjects.ts'
+
+/** A model class over `table`, as an app would declare it (`Model('invoices')`). */
+export function plainClass(table: string): FindableModel {
+  return (Model as unknown as (table: string) => FindableModel)(table)
+}
 
 /** A generated 32-byte key (never a fixed test value). */
 export const APP_KEY: string = `base64:${randomBytes(32).toString('base64')}`
@@ -258,6 +264,15 @@ export interface CommentsAppOptions {
   readonly runtimeRole?: boolean
   /** Extra bindings before boot. */
   readonly before?: (app: Application) => void
+  /**
+   * How subjects and users are loaded: the app's own classes through `SubjectResolverToken`
+   * (`models`, default; `classes` overrides some), or nothing bound (`none`: config decides).
+   */
+  readonly resolver?: 'models' | 'none'
+  /** Tenancy only as `config/tenancy.ts` (the skeleton's layout), not in the config tree. */
+  readonly tenancyFile?: boolean
+  /** Model classes for the resolver, by table (default: plain classes for every app table). */
+  readonly classes?: Readonly<Record<string, FindableModel>>
 }
 
 /** What {@link commentsApp} returns. */
@@ -307,6 +322,13 @@ export async function commentsApp(options: CommentsAppOptions = {}): Promise<Com
   const basePath = tempDir('comments-app-')
   mkdirSync(join(basePath, 'storage', 'framework'), { recursive: true })
   mkdirSync(join(basePath, 'storage', 'logs'), { recursive: true })
+  if (options.tenancyFile === true) {
+    mkdirSync(join(basePath, 'config'), { recursive: true })
+    writeFileSync(
+      join(basePath, 'config', 'tenancy.ts'),
+      `export default { enabled: ${tenancy}, column: 'tenant_id' }\n`,
+    )
+  }
   const replay = await replayFor(tenancy)
   const connection =
     engine === 'sqlite'
@@ -367,7 +389,9 @@ export async function commentsApp(options: CommentsAppOptions = {}): Promise<Com
         url: 'http://localhost',
         key: APP_KEY,
       })),
-      tenancy: defineConfig(() => ({ enabled: tenancy, column: 'tenant_id' })),
+      ...(options.tenancyFile === true
+        ? {}
+        : { tenancy: defineConfig(() => ({ enabled: tenancy, column: 'tenant_id' })) }),
       ...(settings === null ? {} : { comments: defineConfig(() => settings) }),
     })
     .withProviders([CommentsServiceProvider, TestProvider])
@@ -377,6 +401,16 @@ export async function commentsApp(options: CommentsAppOptions = {}): Promise<Com
   app.container.value(LoggerToken, logger)
   app.container.value(ClockToken, clock)
   app.container.value(DatabaseConnectionToken, connection)
+  if ((options.resolver ?? 'models') === 'models')
+    app.container.value(
+      SubjectResolverToken,
+      modelResolver({
+        invoices: plainClass('invoices'),
+        notes: plainClass('notes'),
+        users: plainClass('users'),
+        ...options.classes,
+      }),
+    )
   options.before?.(app)
   await app.boot()
   cleanups.push(async () => {

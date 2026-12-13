@@ -55,6 +55,7 @@ export {
   type MentionContext,
   type MentionResolver,
   MentionResolverToken,
+  noMentions,
   policyMentionResolver,
 } from './mentions.ts'
 export { COMMENTS_MESSAGES_EN, formatMessage, type MessageCatalog } from './messages.ts'
@@ -122,4 +123,11 @@ export {
   type StoredComment,
   type SubjectRef,
 } from './store.ts'
+export {
+  type FindableModel,
+  loaderFor,
+  modelResolver,
+  type SubjectResolver,
+  SubjectResolverToken,
+} from './subjects.ts'
 export { CommentsToken } from './tokens.ts'

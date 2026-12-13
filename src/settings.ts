@@ -41,6 +41,11 @@ export const OWN_TABLES: readonly string[] = Object.freeze(['comments', 'comment
 export interface SubjectSettings {
   /** The model class name whose policy decides (default: the singular PascalCase of the table). */
   readonly model: string
+  /**
+   * Load records as plain rows of the table when the app bound no `SubjectResolverToken` for it
+   * (default `false`): only for models without global scopes or accessors their policy relies on.
+   */
+  readonly plainRows: boolean
 }
 
 /**
@@ -60,6 +65,8 @@ export interface MentionSettings {
   readonly ability: string
   /** Most distinct mentions in one comment (default 10; more is a 422). */
   readonly max: number
+  /** Load users as plain rows when no `SubjectResolverToken` knows the users table (default `false`). */
+  readonly plainRows: boolean
 }
 
 /**
@@ -141,8 +148,15 @@ const TOP_KEYS: ReadonlySet<string> = new Set([
   'moderationPolicy',
   'messages',
 ])
-const SUBJECT_KEYS: ReadonlySet<string> = new Set(['model'])
-const MENTION_KEYS: ReadonlySet<string> = new Set(['enabled', 'table', 'model', 'ability', 'max'])
+const SUBJECT_KEYS: ReadonlySet<string> = new Set(['model', 'plainRows'])
+const MENTION_KEYS: ReadonlySet<string> = new Set([
+  'enabled',
+  'table',
+  'model',
+  'ability',
+  'max',
+  'plainRows',
+])
 const NOTIFICATION_KEYS: ReadonlySet<string> = new Set(['mentions', 'via'])
 const LIMIT_KEYS: ReadonlySet<string> = new Set(['writes', 'reactions'])
 const PATH = /^(?:\/[a-z0-9][a-z0-9._-]*)+$/
@@ -204,6 +218,7 @@ function subjects(value: unknown): Readonly<Record<string, SubjectSettings>> {
       if (!SUBJECT_KEYS.has(key)) fail(`${where} has an unknown setting "${safe(key)}"`)
     out[table] = Object.freeze({
       model: modelName(settings['model'], `${where}.model`, modelNameFor(table)),
+      plainRows: bool(settings['plainRows'], `${where}.plainRows`, false),
     })
   }
   return Object.freeze(out)
@@ -225,6 +240,7 @@ function mentions(value: unknown): MentionSettings {
     model: modelName(input['model'], 'mentions.model', 'User'),
     ability,
     max: integer(input['max'], 'mentions.max', 10, 0, 50),
+    plainRows: bool(input['plainRows'], 'mentions.plainRows', false),
   })
 }
 

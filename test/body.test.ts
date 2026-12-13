@@ -48,6 +48,7 @@ describe('checkBody', () => {
     ['noncharacter FFFE', '￾'],
     ['noncharacter FDD0', '﷐'],
     ['plane-1 noncharacter', '\u{1fffe}'],
+    ['tag character', '\u{e0041}'],
   ])('refuses %s', (_name, char) => {
     expect(checkBody(`a${char}b`, LIMITS)).toEqual({
       ok: false,

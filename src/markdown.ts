@@ -10,10 +10,11 @@
  * mention only when its id is in the comment's resolved `mentions` (an unresolved `<@99>` is just
  * text). Format `text` keeps only paragraphs, line breaks and mentions.
  *
- * **Bounded work:** one pass over the text; every closing marker is searched within
- * {@link SPAN_WINDOW} characters and nesting stops at depth 2, so the parser runs in linear time
- * on any input (no backtracking regular expression ever sees the body) and never throws. Both
- * properties are fuzzed in the tests.
+ * **Bounded work:** one pass over the text; closing markers are found in constant time from
+ * tables built once per text (no forward search per opener, no backtracking regular expression
+ * over the body), spans are at most {@link SPAN_WINDOW} characters and nesting stops at depth 2,
+ * so the work is linear in the body with a small constant, and the parser never throws. Both
+ * properties are tested (fuzzing and time budgets).
  *
  * This module has no dependency at all, so a UI can use it as is.
  *
@@ -110,6 +111,7 @@ interface Context {
 
 /** Inline tokens of one paragraph (or of a strong / em span at `depth`). */
 function inline(text: string, context: Context, depth: number): InlineToken[] {
+  const scan = new Scanner(text)
   const out: InlineToken[] = []
   let plain = ''
   const push = (token: InlineToken): void => {
@@ -126,7 +128,7 @@ function inline(text: string, context: Context, depth: number): InlineToken[] {
       continue
     }
     if (char === '<' && text[i + 1] === '@') {
-      const end = closing(text, '>', i + 2)
+      const end = scan.closing('>', i + 2)
       const id = end === undefined || end - i > 131 ? undefined : text.slice(i + 2, end)
       if (
         end !== undefined &&
@@ -140,7 +142,7 @@ function inline(text: string, context: Context, depth: number): InlineToken[] {
       }
     }
     if (context.markdown) {
-      const span = markdownSpan(text, i, context, depth)
+      const span = markdownSpan(text, scan, i, context, depth)
       if (span !== undefined) {
         push(span.token)
         i = span.end
@@ -162,49 +164,39 @@ function inline(text: string, context: Context, depth: number): InlineToken[] {
 /** A Markdown span starting at `i`, or `undefined` when there is none (the character is text). */
 function markdownSpan(
   text: string,
+  scan: Scanner,
   i: number,
   context: Context,
   depth: number,
 ): { readonly token: InlineToken; readonly end: number } | undefined {
   const char = text[i]
   if (char === '`') {
-    const close = closing(text, '`', i + 1)
+    const close = scan.closing('`', i + 1)
     if (close === undefined || close === i + 1) return undefined
     return { token: { type: 'code', text: text.slice(i + 1, close) }, end: close + 1 }
   }
   if (char === '*' && text[i + 1] === '*' && depth < MAX_DEPTH) {
-    const close = closing(text, '**', i + 2)
+    const close = scan.closing('**', i + 2)
     if (close === undefined || close === i + 2) return undefined
     const children = inline(text.slice(i + 2, close), context, depth + 1)
     return { token: { type: 'strong', children }, end: close + 2 }
   }
   if ((char === '_' || char === '*') && depth < MAX_DEPTH && opensEmphasis(text, i)) {
-    const close = closingEmphasis(text, char, i + 1)
+    const close = scan.emphasis(char, i + 1)
     if (close === undefined) return undefined
     const children = inline(text.slice(i + 1, close), context, depth + 1)
     return { token: { type: 'em', children }, end: close + 1 }
   }
   if (char === '[') {
-    const labelEnd = closing(text, ']', i + 1)
+    const labelEnd = scan.closing(']', i + 1)
     if (labelEnd === undefined || text[labelEnd + 1] !== '(') return undefined
-    const hrefEnd = closing(text, ')', labelEnd + 2)
+    const hrefEnd = scan.closing(')', labelEnd + 2)
     if (hrefEnd === undefined) return undefined
     const label = text.slice(i + 1, labelEnd)
     const href = safeHref(text.slice(labelEnd + 2, hrefEnd))
     if (href === undefined || label.trim() === '' || label.includes('\n')) return undefined
     return { token: { type: 'link', href, text: label }, end: hrefEnd + 1 }
   }
-  return undefined
-}
-
-/**
- * The index of `marker` at or after `from`, within the window, or `undefined`. A bounded loop, not
- * `indexOf`: `indexOf` would scan to the end of the text for every unmatched opener, which is
- * quadratic on a body of ten thousand `[`.
- */
-function closing(text: string, marker: string, from: number): number | undefined {
-  const limit = Math.min(text.length - marker.length, from + SPAN_WINDOW)
-  for (let index = from; index <= limit; index++) if (text.startsWith(marker, index)) return index
   return undefined
 }
 
@@ -215,19 +207,72 @@ function opensEmphasis(text: string, i: number): boolean {
   return !/[A-Za-z0-9]/.test(before) && !/\s/.test(after) && after !== text[i]
 }
 
-/** The closing `_` / `*` of emphasis: after a non-space, not followed by a letter or digit. */
-function closingEmphasis(text: string, marker: string, from: number): number | undefined {
-  const limit = Math.min(text.length, from + SPAN_WINDOW)
-  for (let index = from + 1; index < limit; index++) {
-    if (text[index] === '\n') return undefined
-    if (
-      text[index] === marker &&
-      !/\s/.test(text[index - 1] ?? ' ') &&
-      !/[A-Za-z0-9]/.test(text[index + 1] ?? ' ')
-    )
-      return index
+/**
+ * Where the next closing marker is, answered in O(1) per opener from tables built once per text
+ * (lazily, one backward pass each). Searching forward from every unmatched opener instead costs a
+ * window per opener: a body of ten thousand `[` then takes seconds in every reader's browser.
+ */
+class Scanner {
+  readonly #text: string
+  readonly #tables = new Map<string, Int32Array>()
+
+  constructor(text: string) {
+    this.#text = text
   }
-  return undefined
+
+  /** The index of `marker` at or after `from`, within {@link SPAN_WINDOW}, or `undefined`. */
+  closing(marker: string, from: number): number | undefined {
+    const text = this.#text
+    return this.#within(
+      this.#next(marker, (index) => text.startsWith(marker, index)),
+      from,
+    )
+  }
+
+  /**
+   * The closing `_` / `*` of emphasis at or after `from + 1`: after a non-space, not followed by a
+   * letter or digit, on the same line, within the window.
+   */
+  emphasis(marker: string, from: number): number | undefined {
+    const text = this.#text
+    const close = this.#within(
+      this.#next(
+        `em${marker}`,
+        (index) =>
+          text[index] === marker &&
+          !/\s/.test(text[index - 1] ?? ' ') &&
+          !/[A-Za-z0-9]/.test(text[index + 1] ?? ' '),
+      ),
+      from + 1,
+    )
+    if (close === undefined) return undefined
+    const newline = this.#within(
+      this.#next('\n', (index) => text[index] === '\n'),
+      from + 1,
+    )
+    return newline !== undefined && newline < close ? undefined : close
+  }
+
+  #within(table: Int32Array, from: number): number | undefined {
+    if (from >= table.length) return undefined
+    const index = table[from] ?? -1
+    return index === -1 || index - from > SPAN_WINDOW ? undefined : index
+  }
+
+  /** `table[i]` = the first index `>= i` where `test` holds, or -1. */
+  #next(key: string, test: (index: number) => boolean): Int32Array {
+    let table = this.#tables.get(key)
+    if (table === undefined) {
+      table = new Int32Array(this.#text.length)
+      let next = -1
+      for (let index = this.#text.length - 1; index >= 0; index--) {
+        if (test(index)) next = index
+        table[index] = next
+      }
+      this.#tables.set(key, table)
+    }
+    return table
+  }
 }
 
 /**

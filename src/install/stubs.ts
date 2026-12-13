@@ -40,7 +40,13 @@ import { defineConfig } from '@strutvane/framework'
 
 export default defineConfig((env) => ({
   enabled: env.boolean('COMMENTS_ENABLED', true),
-  /** Tables that take comments, for example: invoices: {}, tickets: { model: 'SupportTicket' } */
+  /**
+   * Tables that take comments, for example: invoices: {}, tickets: { model: 'SupportTicket' }.
+   * Their records are loaded with your own model classes, so global scopes apply to every check:
+   * in a provider's register(), app.container.value(SubjectResolverToken, modelResolver({ invoices:
+   * Invoice, users: User })) (both from '@strutvane/comments/provider'). A table whose model has no
+   * global scopes or accessors its policy relies on may say { plainRows: true } instead.
+   */
   subjects: {},
   /** Longest comment, in characters (at most 20000). */
   maxLength: env.integer('COMMENTS_MAX_LENGTH', 5000),
@@ -50,7 +56,10 @@ export default defineConfig((env) => ({
    * <@id> mentions: an id is kept only when the users policy (app/policies/user.policy.ts) allows
    * \`ability\` with the author as the user and the mentioned user as the record. The skeleton's
    * UserPolicy.view lets people see only themselves, so widen it (for example to members of the
-   * same team) or set ability: 'mention' and write a mention() method.
+   * same team) or set ability: 'mention' and write a mention() method that also checks the team:
+   * a permissive mention() would let anyone mention any user of the platform.
+   * Users are loaded the app's way: bind SubjectResolverToken (see subjects) with your User model,
+   * or set plainRows: true when it has no global scopes its policy relies on.
    */
   mentions: { enabled: true, table: 'users', model: 'User', ability: 'view', max: 10 },
   /** Mention notifications through the framework's notifications (database = the in-app bell). */

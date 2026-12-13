@@ -8,13 +8,15 @@
  *   (CSRF for unsafe methods, `throttle:api`).
  * - **Container tokens:** consumes `PolicyRegistryToken`, `EventBusToken`, `LoggerToken`,
  *   `ClockToken`, `RateLimitStoreToken`, `NotificationManagerToken` and
- *   `NotificationsConfigToken`; provides `CommentsToken` and, unless the app bound its own,
- *   `MentionResolverToken`.
+ *   `NotificationsConfigToken`, and the app's `SubjectResolverToken` when bound; provides
+ *   `CommentsToken` and, unless the app bound its own, `MentionResolverToken`.
  * - **Domain events:** emits `comments.mentioned`.
  *
  * Failure scenarios:
  * - **Invalid `config/comments.ts`:** the boot fails naming the setting (a typo in a security
  *   setting must not quietly fall back to something else).
+ * - **A subject the app gave no way to load** (no `SubjectResolverToken` entry, no `plainRows`):
+ *   the boot fails naming the table (policies must see the app's own model, `subjects.ts`).
  * - **`enabled: false`:** no route, no service.
  * - **No subject listed:** one warning at boot; every request answers 404.
  * - **Tables missing** (migration not run): requests answer `503 comments_unavailable`, logged by
@@ -34,16 +36,19 @@ import {
 } from '@strutvane/framework'
 import { ClockToken, EventBusToken, LoggerToken } from '@strutvane/framework/core'
 import { currentTenant } from '@strutvane/framework/database'
+import { configError } from './errors.ts'
 import { createHandlers } from './http/handlers.ts'
 import { createLimiter } from './limiter.ts'
-import { MentionResolverToken, policyMentionResolver } from './mentions.ts'
+import { MentionResolverToken, noMentions, policyMentionResolver } from './mentions.ts'
 import { createMentionDispatcher, type MentionBus } from './notify.ts'
 import { CommentsService } from './service.ts'
 import { CONFIG_KEY, type CommentsSettings, resolveSettings } from './settings.ts'
 import { CommentStore } from './store.ts'
+import { loaderFor, SubjectResolverToken } from './subjects.ts'
 import { CommentsToken } from './tokens.ts'
 
 export { MentionResolverToken } from './mentions.ts'
+export { modelResolver, SubjectResolverToken } from './subjects.ts'
 export { CommentsToken } from './tokens.ts'
 
 /**
@@ -103,17 +108,41 @@ export class CommentsServiceProvider extends ServiceProvider {
       logger.warn('comments: no table takes comments', {
         hint: 'List tables under subjects in config/comments.ts, for example subjects: { invoices: {} }.',
       })
-    if (!container.has(MentionResolverToken))
+    const resolver = container.has(SubjectResolverToken)
+      ? container.make(SubjectResolverToken)
+      : undefined
+    const loaders = new Map<string, (id: string) => Promise<object | undefined>>()
+    for (const [table, subject] of Object.entries(settings.subjects)) {
+      const load = loaderFor(table, resolver, subject.plainRows)
+      // Fail closed: a policy must see the record the app's own model would load (subjects.ts).
+      if (load === undefined)
+        throw configError(
+          `subjects.${table} can't be loaded the app's way: bind SubjectResolverToken with modelResolver({ ${table}: ${subject.model} }) in a provider's register(), or set subjects.${table}.plainRows: true if ${subject.model} has no global scopes or accessors its policy relies on`,
+        )
+      loaders.set(table, load)
+    }
+    if (!container.has(MentionResolverToken)) {
+      const users = settings.mentions.enabled
+        ? loaderFor(settings.mentions.table, resolver, settings.mentions.plainRows)
+        : undefined
+      if (settings.mentions.enabled && users === undefined)
+        logger.warn('comments: mentions resolve nobody until users can be loaded', {
+          hint: `Add ${settings.mentions.table} to the SubjectResolverToken resolver (modelResolver({ ${settings.mentions.table}: ${settings.mentions.model} })), or set mentions.plainRows: true.`,
+        })
       container.value(
         MentionResolverToken,
-        policyMentionResolver(settings.mentions, () => app.make(PolicyRegistryToken)),
+        users === undefined
+          ? noMentions
+          : policyMentionResolver(settings.mentions, () => app.make(PolicyRegistryToken), users),
       )
+    }
     const clock = container.make(ClockToken)
     const tenant = (): string | undefined => currentTenant()
     const service = new CommentsService({
       settings,
-      store: new CommentStore({ tenantColumn: tenantColumnOf(app), tenant }),
+      store: new CommentStore({ tenant }),
       policies: () => app.make(PolicyRegistryToken),
+      loaders: (table) => loaders.get(table),
       resolver: () => app.make(MentionResolverToken),
       dispatcher: createMentionDispatcher({
         settings: settings.notifications,
@@ -135,16 +164,3 @@ export class CommentsServiceProvider extends ServiceProvider {
 }
 
 export default CommentsServiceProvider
-
-/**
- * The app's tenant column when tenancy is on (`config/tenancy.ts`). The ORM's own
- * `tenantColumn()` is internal on 0.4.2 (RFC §10 gap 7).
- */
-function tenantColumnOf(app: Application): string | undefined {
-  const repository = app.configRepository
-  const tenancy: unknown = repository.has('tenancy') ? repository.get('tenancy') : undefined
-  if (typeof tenancy !== 'object' || tenancy === null) return undefined
-  const { enabled, column } = tenancy as { readonly enabled?: unknown; readonly column?: unknown }
-  if (enabled !== true) return undefined
-  return typeof column === 'string' && column !== '' ? column : 'tenant_id'
-}

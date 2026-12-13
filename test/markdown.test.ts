@@ -136,12 +136,16 @@ describe('parseCommentBody', () => {
       '<@'.repeat(10_000),
       '**_'.repeat(6_000),
       '[a]('.repeat(5_000),
+      ' _a'.repeat(6_666),
+      `**${'a'.repeat(19_990)}**`,
     ]
     for (const input of inputs) {
       const started = performance.now()
       parseCommentBody(input, { format: 'markdown' })
-      // Generous for a loaded CI machine; a quadratic parser takes seconds here.
-      expect(performance.now() - started, input.slice(0, 8)).toBeLessThan(1_500)
+      // Measured at about 5 ms each; the budget is generous for a loaded CI machine. A parser that
+      // searches forward from every unmatched opener takes 100-500 ms here, per comment, in every
+      // reader's browser (regression).
+      expect(performance.now() - started, input.slice(0, 8)).toBeLessThan(150)
     }
   })
 })

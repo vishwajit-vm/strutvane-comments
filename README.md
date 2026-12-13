@@ -27,6 +27,15 @@ The installer writes `config/comments.ts`, `app/policies/comment.policy.ts`, the
    subjects: { invoices: {}, tickets: { model: 'SupportTicket' } },
    ```
 
+   and tell the package which model classes load those records (and your users), so their global scopes and accessors apply to every check, in a provider's `register()`:
+
+   ```ts
+   import { modelResolver, SubjectResolverToken } from '@strutvane/comments/provider'
+   app.container.value(SubjectResolverToken, modelResolver({ invoices: Invoice, tickets: SupportTicket, users: User }))
+   ```
+
+   A model without global scopes or accessors its policy relies on may instead say `invoices: { plainRows: true }` (and `mentions: { plainRows: true }` for users). A listed table with neither stops the boot. Only list tables whose keys are never reused (auto-increment ids, UUIDs): comments stay when a record is hard-deleted.
+
 2. Say who may write, in that model's policy. `view` already decides who reads the thread; `comment` decides who writes. A missing method denies, so read-only roles stay read-only:
 
    ```ts
@@ -78,7 +87,7 @@ App code can use the same operations, with the same checks, through `app.make(Co
 
 ## Mentions
 
-Write `<@id>` in a body (your UI's user picker inserts it). On save, each id is kept only when **the author may see that user**: the user model's policy (`app/policies/user.policy.ts`) is asked `view` (or the ability in `mentions.ability`) with the author as the user. The skeleton's `UserPolicy.view` only lets people see themselves, so widen it (for example to members of the same team) or set `ability: 'mention'` and write a `mention()` method. Ids that don't resolve are dropped silently: a user who doesn't exist and one you may not see look the same, so mentions can't be used to list users.
+Write `<@id>` in a body (your UI's user picker inserts it). On save, each id is loaded the app's way (the `users` entry of your `SubjectResolverToken`, or `mentions.plainRows`) and kept only when **the author may see that user**: the user model's policy (`app/policies/user.policy.ts`) is asked `view` (or the ability in `mentions.ability`) with the author as the user. The skeleton's `UserPolicy.view` only lets people see themselves, so widen it (for example to members of the same team) or set `ability: 'mention'` and write a `mention()` method (scoped to the team too: a permissive one would let anyone mention any user of the platform). Ids that don't resolve are dropped silently: a user who doesn't exist and one you may not see look the same, so mentions can't be used to list users.
 
 New mentions (not the author, and only the first time on a comment) get:
 
@@ -107,12 +116,12 @@ Render each token as an element or text node you create (React does this by defa
 | Key | Default | |
 |---|---|---|
 | `enabled` | `true` (`COMMENTS_ENABLED`) | serve the API |
-| `subjects` | `{}` | tables that take comments: `{ invoices: {}, tickets: { model: 'SupportTicket' } }` |
+| `subjects` | `{}` | tables that take comments: `{ invoices: {}, tickets: { model: 'SupportTicket', plainRows?: true } }` |
 | `maxLength` | `5000` (`COMMENTS_MAX_LENGTH`, at most 20000) | characters per body |
 | `maxLines` | `500` | lines per body |
 | `maxBodyBytes` | `32768` | request size |
 | `formats` | `['text', 'markdown']` | what a comment may declare |
-| `mentions` | `{ enabled: true, table: 'users', model: 'User', ability: 'view', max: 10 }` | see Mentions |
+| `mentions` | `{ enabled: true, table: 'users', model: 'User', ability: 'view', max: 10, plainRows: false }` | see Mentions |
 | `notifications` | `{ mentions: true, via: ['database'] }` | mention notifications |
 | `rateLimits` | `{ writes: 30, reactions: 60 }` | per actor per minute, on the app's rate-limit store |
 | `moderationPolicy` | `'Comment'` | the policy target asked `moderate` |

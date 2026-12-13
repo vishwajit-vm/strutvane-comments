@@ -19,12 +19,19 @@ import { checkBody, mentionedIds } from './body.ts'
 import { CommentsProblem, isTenantRequired } from './errors.ts'
 import { invalid, issue } from './http/request.ts'
 import type { MentionResolver } from './mentions.ts'
-import { ACTOR_TYPE, COMMENT_ID, KEY_TEXT, keyValue, REACTIONS, type Reaction } from './names.ts'
+import { ACTOR_TYPE, COMMENT_ID, KEY_TEXT, keyText, REACTIONS, type Reaction } from './names.ts'
 import type { MentionDispatcher } from './notify.ts'
-import { type ModelRow, type RowModel, rowModel } from './orm.ts'
+import type { ModelRow } from './orm.ts'
 import { type ModerationContext, may } from './policy.ts'
 import type { CommentFormat, CommentsSettings } from './settings.ts'
-import type { ActorRef, CommentStore, ReactionSummary, StoredComment, SubjectRef } from './store.ts'
+import {
+  type ActorRef,
+  type CommentStore,
+  MAX_NOTIFIED,
+  type ReactionSummary,
+  type StoredComment,
+  type SubjectRef,
+} from './store.ts'
 
 /**
  * One comment as the API serves it.
@@ -85,6 +92,11 @@ export interface CommentsServiceOptions {
   readonly settings: CommentsSettings
   readonly store: CommentStore
   readonly policies: () => PolicyRegistry
+  /**
+   * How a subject table's records are loaded (`subjects.ts`: the app's resolver, or plain rows
+   * when the table opted in); `undefined` refuses the table.
+   */
+  readonly loaders: (table: string) => ((id: string) => Promise<object | undefined>) | undefined
   readonly resolver: () => MentionResolver
   readonly dispatcher: MentionDispatcher
   /** Epoch milliseconds (the app's clock). */
@@ -97,7 +109,7 @@ export interface CommentsServiceOptions {
 /** A subject the reader may view, resolved once per operation. */
 interface Access {
   readonly subject: SubjectRef
-  readonly record: ModelRow
+  readonly record: object
   readonly model: string
   readonly registry: PolicyRegistry
   readonly user: AuthUser
@@ -112,7 +124,6 @@ interface Access {
  */
 export class CommentsService {
   readonly #options: CommentsServiceOptions
-  readonly #subjects = new Map<string, RowModel>()
   #lastLoadWarning = Number.NEGATIVE_INFINITY
 
   constructor(options: CommentsServiceOptions) {
@@ -284,18 +295,25 @@ export class CommentsService {
     if (!Object.hasOwn(settings, table) || !KEY_TEXT.test(id))
       throw new CommentsProblem('comments_not_found')
     const model = settings[table]?.model ?? ''
-    let record: ModelRow | undefined
+    const load = this.#options.loaders(table)
+    // No way to load it the app's way: never guess (the provider refuses this at boot).
+    if (load === undefined) throw new CommentsProblem('comments_not_found')
+    let record: object | undefined
     try {
-      record = await this.#subjectModel(table).query().find(keyValue(id))
+      record = await load(id)
     } catch (error) {
       this.#loadFailed(table, error)
       throw new CommentsProblem('comments_not_found')
     }
     if (record === undefined || isTrashed(record)) throw new CommentsProblem('comments_not_found')
+    // The thread belongs to the record's own key, never to the URL's spelling of it (`01`, an
+    // upper-case UUID): one record, one thread.
+    const key = keyText((record as { readonly id?: unknown }).id)
+    if (key === undefined) throw new CommentsProblem('comments_not_found')
     const registry = this.#options.policies()
     if (!(await may(registry, model, 'view', user, record)))
       throw new CommentsProblem('comments_not_found')
-    return { subject: { type: table, id }, record, model, registry, user, actor }
+    return { subject: { type: table, id: key }, record, model, registry, user, actor }
   }
 
   /** {@link #access} plus the `comment` ability (403 without it). */
@@ -389,23 +407,13 @@ export class CommentsService {
 
   /** Notify the ids mentioned for the first time on this comment. */
   async #notify(comment: StoredComment, mentions: readonly string[]): Promise<void> {
-    const fresh = mentions.filter((id) => !comment.notified.includes(id))
+    // Once MAX_NOTIFIED people were told about one comment, edits tell nobody else.
+    const room = Math.max(0, MAX_NOTIFIED - comment.notified.length)
+    const fresh = mentions.filter((id) => !comment.notified.includes(id)).slice(0, room)
     if (fresh.length === 0) return
     const found = await this.#options.store.find(comment.subject, comment.id)
     if (found !== undefined) await this.#options.store.markNotified(found.row, fresh)
     await this.#options.dispatcher.dispatch(comment, fresh, this.#options.tenant())
-  }
-
-  #subjectModel(table: string): RowModel {
-    let model = this.#subjects.get(table)
-    if (model === undefined) {
-      // A plain model over the table: the app's own class isn't reachable from a table name on
-      // 0.4.2 (RFC §10 gap 1). Columns are properties, so a policy reading fields works; one
-      // calling methods of the app's class throws, which denies.
-      model = rowModel(table)
-      this.#subjects.set(table, model)
-    }
-    return model
   }
 
   /** At most once a minute: a client can cause this at will (a key the engine can't compare). */
@@ -464,8 +472,11 @@ export function actorOf(user: AuthUser | null): ActorRef | undefined {
   const { id, type } = user as { readonly id?: unknown; readonly type?: unknown }
   const key = typeof id === 'number' && Number.isSafeInteger(id) ? String(id) : id
   if (typeof key !== 'string' || !KEY_TEXT.test(key)) return undefined
-  const kind = typeof type === 'string' && ACTOR_TYPE.test(type) ? type : 'user'
-  return { type: kind, id: key }
+  // No type at all is a user (an app's own user model); a type we can't store safely is refused,
+  // never folded into 'user' (it would share a user's comments and rate limit).
+  if (type === undefined) return { type: 'user', id: key }
+  if (typeof type !== 'string' || !ACTOR_TYPE.test(type)) return undefined
+  return { type, id: key }
 }
 
 function sameActor(a: ActorRef, b: ActorRef): boolean {
@@ -479,7 +490,7 @@ function commentIdOf(value: unknown): string | undefined | false {
   return typeof text === 'string' && COMMENT_ID.test(text) ? text : false
 }
 
-function isTrashed(record: ModelRow): boolean {
-  const deletedAt = record['deleted_at']
+function isTrashed(record: object): boolean {
+  const deletedAt = (record as { readonly deleted_at?: unknown }).deleted_at
   return deletedAt !== null && deletedAt !== undefined
 }

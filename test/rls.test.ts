@@ -91,4 +91,34 @@ describe('row-level security (PGlite, runtime role)', () => {
       ),
     ).rejects.toThrow()
   })
+
+  it('counts and clears reactions under RLS when tenancy is only in config/tenancy.ts (regression)', async () => {
+    const fx = await commentsApp({
+      engine: 'pglite',
+      tenancy: true,
+      tenancyFile: true,
+      runtimeRole: true,
+    })
+    await fx.create('invoices', { number: 'A-1', owner_id: '1' }, TENANT_A)
+    const a = actor('1', ['member'], TENANT_A)
+    await fx.json('POST', '/api/comments/invoices/1', { actor: a, body: { body: 'x' } })
+    const react = await fx.json('PUT', '/api/comments/invoices/1/1/reaction', {
+      actor: a,
+      body: { reaction: 'heart' },
+    })
+    expect(react.body['data']).toMatchObject({ reactions: { heart: 1 }, my_reaction: 'heart' })
+    const count = async (): Promise<number> => {
+      const result = await fx.app.run(() =>
+        runWithoutTenant('test', () =>
+          fx.connection.run(unsafeRaw('test', sql`SELECT COUNT(*) AS n FROM comment_reactions`), {
+            tenantId: TENANT_A,
+          }),
+        ),
+      )
+      return Number(result.rows[0]?.['n'])
+    }
+    expect(await count()).toBe(1)
+    expect((await fx.call('DELETE', '/api/comments/invoices/1/1', { actor: a })).status).toBe(204)
+    expect(await count()).toBe(0)
+  })
 })

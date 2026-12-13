@@ -83,10 +83,14 @@ function isBidiControl(cp: number): boolean {
   return (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069)
 }
 
-/** C0 controls other than tab and newline, DEL, C1 controls and noncharacters. */
+/**
+ * C0 controls other than tab and newline, DEL, C1 controls, tag characters (U+E0000–U+E007F:
+ * invisible text a reader never sees but a parser or a model does) and noncharacters.
+ */
 function isForbidden(cp: number): boolean {
   if (cp < 0x20) return cp !== 0x09
   if (cp >= 0x7f && cp <= 0x9f) return true
+  if (cp >= 0xe0000 && cp <= 0xe007f) return true
   if (cp >= 0xfdd0 && cp <= 0xfdef) return true
   return (cp & 0xfffe) === 0xfffe
 }

@@ -48,6 +48,8 @@ export interface RowModel {
   transaction<T>(work: () => Promise<T>): Promise<T>
   /** The connection the model uses right now (the current app's). */
   connection(): Connection
+  /** The table's facts from the app's schema snapshot (its columns; `tenant` marks the tenant column). */
+  info(): { readonly columns: ReadonlyMap<string, { readonly tenant?: true }> }
 }
 
 type UntypedModel = (table: string, options?: Readonly<Record<string, unknown>>) => RowModel

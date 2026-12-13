@@ -71,7 +71,10 @@ export const installer: DevkitInstaller = {
       'List the tables that take comments under subjects in config/comments.ts, then allow writing in each model policy: comment(user, record) { return this.view(user, record) }',
     )
     ctx.log.info(
-      'Mentions follow app/policies/user.policy.ts (view by default); moderators are set in app/policies/comment.policy.ts.',
+      "Load those records (and users) with your own models, so their scopes apply: in a provider's register(), app.container.value(SubjectResolverToken, modelResolver({ invoices: Invoice, users: User })).",
+    )
+    ctx.log.info(
+      'Mentions follow app/policies/user.policy.ts (view by default, scoped to the team); moderators are set in app/policies/comment.policy.ts.',
     )
   },
   async uninstall(ctx: DevkitInstallContext): Promise<void> {

@@ -171,6 +171,25 @@ describe('mention resolution', () => {
   })
 })
 
+describe('notification cap (regression)', () => {
+  it('stops notifying new people on edits once MAX_NOTIFIED were told about a comment', async () => {
+    const fx = await commentsApp({
+      settings: { subjects: { invoices: {} }, mentions: { max: 50 } },
+    })
+    await fx.create('invoices', { number: 'INV-1', owner_id: '1' })
+    for (let i = 1; i <= 52; i++) await fx.create('users', { name: `u${i}`, team: 'red' })
+    const ids = Array.from({ length: 50 }, (_, i) => `<@${i + 2}>`).join(' ')
+    await fx.json('POST', '/api/comments/invoices/1', { actor: actor('1'), body: { body: ids } })
+    expect(await fx.rows('notifications')).toHaveLength(50)
+    const edited = await fx.json('PATCH', '/api/comments/invoices/1/1', {
+      actor: actor('1'),
+      body: { body: '<@52> only now' },
+    })
+    expect((edited.body['data'] as { mentions: string[] }).mentions).toEqual(['52'])
+    expect(await fx.rows('notifications')).toHaveLength(50)
+  })
+})
+
 describe('createMentionDispatcher', () => {
   const quietBus = {
     emit: async () => undefined,

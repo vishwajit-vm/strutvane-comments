@@ -14,7 +14,12 @@
  *
  * @module
  */
-import { sql, UniqueViolationError, unsafeRaw } from '@strutvane/framework/database'
+import {
+  type SqlFragment,
+  sql,
+  UniqueViolationError,
+  unsafeRaw,
+} from '@strutvane/framework/database'
 import { isReaction, type Reaction } from './names.ts'
 import {
   jsonValue,
@@ -130,12 +135,10 @@ export interface ReactionSummary {
  * Options for {@link CommentStore}.
  *
  * @example
- * new CommentStore({ tenantColumn: 'tenant_id', tenant: () => currentTenant() })
+ * new CommentStore({ tenant: () => currentTenant() })
  */
 export interface CommentStoreOptions {
-  /** The tenant column when tenancy is on. */
-  readonly tenantColumn?: string | undefined
-  /** The active tenant (required for the hand-written statements when tenancy is on). */
+  /** The active tenant (required for the hand-written statements when the table has a tenant column). */
   readonly tenant?: () => string | undefined
   readonly comments?: RowModel
   readonly reactions?: RowModel
@@ -151,13 +154,11 @@ export interface CommentStoreOptions {
 export class CommentStore {
   readonly #comments: RowModel
   readonly #reactions: RowModel
-  readonly #tenantColumn: string | undefined
   readonly #tenant: () => string | undefined
 
   constructor(options: CommentStoreOptions = {}) {
     this.#comments = options.comments ?? rowModel(COMMENTS_TABLE)
     this.#reactions = options.reactions ?? rowModel(REACTIONS_TABLE)
-    this.#tenantColumn = options.tenantColumn
     this.#tenant = options.tenant ?? (() => undefined)
   }
 
@@ -390,15 +391,18 @@ export class CommentStore {
   }
 
   /**
-   * The tenant condition of a hand-written statement: `tenant_col = ? AND ` and the tenant set for
-   * the transaction (so RLS sees it), or nothing without tenancy. Tenancy on and no tenant fails
-   * closed (the caller never gets here without one: the subject load needs it too).
+   * The tenant condition of a hand-written statement on `comment_reactions`: `tenant_col = ? AND `
+   * and the tenant set for the transaction (so RLS sees it), or nothing when the table has no
+   * tenant column. The column comes from the table itself (the ORM's schema snapshot), the same
+   * source the ORM's tenant scope uses, never from a config key an app may not have. A tenant
+   * column and no active tenant fails closed.
    */
   #tenantCondition(): {
-    readonly where: ReturnType<typeof sql>
+    readonly where: SqlFragment
     readonly options: { readonly tenantId?: string }
   } {
-    if (this.#tenantColumn === undefined) return { where: sql``, options: {} }
+    const column = tenantColumnOf(this.#reactions)
+    if (column === undefined) return { where: sql``, options: {} }
     const tenant = this.#tenant()
     if (tenant === undefined)
       throw Object.assign(new Error('A tenant is required for the comments tables.'), {
@@ -406,10 +410,16 @@ export class CommentStore {
         code: 'tenant_required',
       })
     return {
-      where: sql`${sql.id(this.#tenantColumn)} = ${tenant} AND `,
+      where: sql`${sql.id(column)} = ${tenant} AND `,
       options: { tenantId: tenant },
     }
   }
+}
+
+/** The table's tenant column (`t.tenant()`), from the schema snapshot. */
+function tenantColumnOf(model: RowModel): string | undefined {
+  for (const [name, column] of model.info().columns) if (column.tenant === true) return name
+  return undefined
 }
 
 function toComment(row: ModelRow): StoredComment {

@@ -32,6 +32,7 @@ describe('CommentStore', () => {
       const racing: RowModel = {
         table: real.table,
         connection: () => real.connection(),
+        info: () => real.info(),
         transaction: (work) => real.transaction(work),
         forceCreate: (input) => real.forceCreate(input),
         query: () => {
@@ -100,7 +101,7 @@ describe('CommentStore', () => {
 
   it('refuses hand-written statements without a tenant when tenancy is on', async () => {
     const fx = await commentsApp({ tenancy: true })
-    const store = new CommentStore({ tenantColumn: 'tenant_id', tenant: () => undefined })
+    const store = new CommentStore({ tenant: () => undefined })
     await fx.app.run(async () => {
       await expect(store.reactions(['1'], author)).rejects.toMatchObject({
         name: 'TenantRequiredError',
