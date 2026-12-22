@@ -19,7 +19,7 @@
  *   table: only for models without global scopes, accessors or casts that their policy reads.
  *
  * A subject with neither stops the boot (fail closed), naming the table. The framework has no
- * table → model registry on 0.4.2 (RFC §10 gap 1); when it does, this becomes automatic.
+ * table → model registry (still on 0.5.8; RFC §10 gap 1); when it does, this becomes automatic.
  *
  * @module
  */

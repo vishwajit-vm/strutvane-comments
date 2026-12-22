@@ -135,7 +135,7 @@ export function isCommentsProblem(value: unknown): value is CommentsProblem {
 
 /**
  * Did the ORM refuse a statement because no tenant is active? Checked by name and code: the
- * framework has two `TenantRequiredError` classes on 0.4.2, so `instanceof` can't be used
+ * framework has two `TenantRequiredError` classes (still on 0.5.8), so `instanceof` can't be used
  * (RFC §10 gap 7).
  *
  * @example

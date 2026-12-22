@@ -7,8 +7,10 @@ export default mergeConfig(
   sharedConfig,
   defineConfig({
     test: {
-      testTimeout: 30_000,
-      hookTimeout: 60_000,
+      // PGlite boots a real PostgreSQL per suite; on a loaded machine (a shared laptop, a busy CI
+      // runner) one RLS test took 36 s, so 30 s was too tight. A hung test still fails, later.
+      testTimeout: 90_000,
+      hookTimeout: 90_000,
     },
   }),
 )

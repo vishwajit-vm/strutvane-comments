@@ -239,7 +239,9 @@ function replayFor(tenancy: boolean): Promise<Replay> {
         }),
       )
       try {
-        return await replayInSandbox(dir)
+        // 60 s instead of the default 10 s: on a loaded machine (a shared laptop, a busy CI runner)
+        // the sandbox child alone can take longer than 10 s to start, which failed whole suites.
+        return await replayInSandbox(dir, { timeoutMs: 60_000 })
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }

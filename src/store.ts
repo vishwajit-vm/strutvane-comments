@@ -7,7 +7,7 @@
  * go through `save()` / `forceCreate()`, so the ORM's model events (`comment.created`, …) fire for
  * apps that listen (an activity log, say). The two hand-written statements (the grouped reaction
  * count and clearing a deleted comment's reactions) name their tenant explicitly and are marked
- * with `unsafeRaw`, because the ORM on 0.4.2 has neither aggregates nor bulk deletes (RFC §10).
+ * with `unsafeRaw`: the ORM has no bulk deletes, and its 0.5 aggregates are not a like-for-like swap for the count yet (RFC §10 gap 6).
  *
  * Times are epoch milliseconds (`BIGINT`), set from the app's clock. Ids are auto-increment: their
  * order is the thread's order and the cursor.

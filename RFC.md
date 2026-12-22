@@ -137,7 +137,7 @@ Checks on write (all `422 comments_validation_failed`, with an issue code):
 
 **Rendering:** `parseCommentBody(body, { format, mentions })` (exported from the package root, no framework dependency) turns a body into a token tree: paragraphs, line breaks, text, `**strong**`, `_em_`/`*em*`, `` `code` ``, fenced code blocks, links `[label](url)` and mentions. It is the only rendering contract: **a UI renders tokens as text nodes and elements it creates itself, never as HTML** (React's default). Links are kept only for `https:`, `http:`, `mailto:` and app paths (`/invoices/1`, never `//host`); anything else (`javascript:`, `data:`, `vbscript:`, entity or whitespace tricks, credentials in the URL) stays as plain text. A `<@id>` token becomes a mention only when `id` is in the comment's resolved `mentions`. Closing markers are found in constant time from tables built once per body, so the parser runs in linear time with a small constant (about 5 ms for a 20,000-character adversarial body; a parser that searches forward from every unmatched opener takes hundreds of milliseconds there, in every reader's browser). It never throws, and both properties are tested (fuzzing with fast-check, time budgets).
 
-## 10. Framework gaps found (0.4.2)
+## 10. Framework gaps found (0.4.2; re-checked against 0.5.8)
 
 | # | Gap | Effect on 0.1 | Proposed seam |
 |---|---|---|---|
@@ -146,7 +146,7 @@ Checks on write (all `422 comments_validation_failed`, with an issue code):
 | 3 | No way to build an `AuthUser` for a user id (an actor resolver) | the package can't ask "may the mentioned user view this record?", so notifications carry pointers only, never the body | an `ActorResolver` token (auth would bind it) |
 | 4 | No `t.richText()` and no shared sanitiser (F20) | bodies are text plus a token parser; no HTML at all | F20, if rich text is ever wanted |
 | 5 | No prune/retention registry and no cascade on a polymorphic parent (F19) | comments of a hard-deleted subject stay; unreachable while keys are never reused (§3) | F19, or listening to the model's hard-delete event (a 0.2 candidate) |
-| 6 | No query aggregates on 0.4.2 (`groupBy`/`count` by group; framework branch `feat/query-aggregates`, RFC-0014) | reaction counts use one hand-written grouped `SELECT` with an explicit tenant condition (`unsafeRaw`) | RFC-0014 |
+| 6 | No query aggregates on 0.4.2. **0.5.0 adds them** (RFC-0014: `aggregate({ by, values })`, scoped like `get()`), but the count is not switched yet: the package reads `comment_reactions` through a dynamic row model, the tenant handling of this statement was security-reviewed as written, and the swap needs its own review and RLS tests | reaction counts still use one hand-written grouped `SELECT` with an explicit tenant condition (`unsafeRaw`) | switch to `aggregate()` in 0.2, with the PGlite RLS suite |
 | 7 | `tenantColumn()` and the ORM's `TenantRequiredError` are internal / duplicated (also activity-log gaps 7, 8) | tenancy read from `config('tenancy')`; the error matched by name and code | export them |
 | 8 | No string-ability gate (also settings gap 7) | moderation is a policy on the target `Comment` | a `Gate.define(name, fn)` equivalent |
 | 9 | `defineMessages`/`app.addMessages` exist, but the request locale is not reachable from a route handler without the exception handler | the catalog is English with an override hook in the settings (`messages`) | a `ctx.locale()` / translator on the context |

@@ -140,12 +140,18 @@ describe('parseCommentBody', () => {
       `**${'a'.repeat(19_990)}**`,
     ]
     for (const input of inputs) {
-      const started = performance.now()
-      parseCommentBody(input, { format: 'markdown' })
       // Measured at about 5 ms each; the budget is generous for a loaded CI machine. A parser that
       // searches forward from every unmatched opener takes 100-500 ms here, per comment, in every
-      // reader's browser (regression).
-      expect(performance.now() - started, input.slice(0, 8)).toBeLessThan(150)
+      // reader's browser (regression). The best of five runs is compared, so a scheduler stall on
+      // a busy machine (one run measured 231 ms) can't fail it, while a quadratic parser is slow
+      // on every run and still does.
+      let best = Number.POSITIVE_INFINITY
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const started = performance.now()
+        parseCommentBody(input, { format: 'markdown' })
+        best = Math.min(best, performance.now() - started)
+      }
+      expect(best, input.slice(0, 8)).toBeLessThan(150)
     }
   })
 })
