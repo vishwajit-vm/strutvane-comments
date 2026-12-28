@@ -23,8 +23,7 @@ export type LimitKind = 'writes' | 'reactions'
  * const result: LimitResult = { ok: false, retryAfter: 42 }
  */
 export type LimitResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly retryAfter: number }
+  { readonly ok: true } | { readonly ok: false; readonly retryAfter: number }
 
 /**
  * A rate limiter over per-minute budgets.
