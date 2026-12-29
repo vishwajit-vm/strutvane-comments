@@ -1,5 +1,9 @@
 # @strutvane/comments
 
+[![npm](https://img.shields.io/npm/v/@strutvane/comments)](https://www.npmjs.com/package/@strutvane/comments)
+
+**npm:** [`@strutvane/comments`](https://www.npmjs.com/package/@strutvane/comments) · **Changelog:** [CHANGELOG.md](CHANGELOG.md) · **Docs:** [strutvane-docs.vercel.app](https://strutvane-docs.vercel.app/)
+
 Threaded comments, @mentions and reactions on any record of a [Strutvane](https://github.com/vishwajit-vm/strutvane) app: the discussion under a deal, a ticket or an invoice. Tenant-scoped, authorized by your own policies, plain text only (XSS-safe by design).
 
 | | |
