@@ -8,7 +8,7 @@ Threaded comments, @mentions and reactions on any record of a [Strutvane](https:
 
 | | |
 |---|---|
-| Package | `@strutvane/comments` (0.1 in development, not on npm yet) |
+| Package | `@strutvane/comments` (0.1.0 on npm) |
 | Needs | `@strutvane/framework` `^0.5.0` (peer) |
 | Design | [`RFC.md`](./RFC.md) (threat model in §13) |
 | License | MIT |
