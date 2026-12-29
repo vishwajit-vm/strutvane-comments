@@ -2,7 +2,7 @@
  * The rendering contract (RFC §9): bodies become tokens, never HTML; only safe links survive; the
  * parser is linear and never throws (fuzzed).
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { type BlockToken, type InlineToken, parseCommentBody, safeHref } from '../src/markdown.ts'
 
@@ -89,7 +89,7 @@ describe('parseCommentBody', () => {
     expect(JSON.stringify(tokens)).toContain('"strong"')
   })
 
-  it('fuzz: never throws; links are always safe; mentions only resolved ids', () => {
+  it('fuzz: never throws; links are always safe; mentions only resolved ids', async () => {
     const alphabet = fc.constantFrom(
       '*',
       '_',
@@ -110,7 +110,7 @@ describe('parseCommentBody', () => {
       'https://x.y/',
       '```',
     )
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(alphabet, { maxLength: 120 }), fc.boolean(), (parts, markdown) => {
         const body = parts.join('')
         const tokens = parseCommentBody(body, {

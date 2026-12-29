@@ -2,7 +2,7 @@
  * Body checks and mention tokens, with fuzzing: the checker never throws, never accepts a
  * forbidden code point, and is idempotent on what it accepts.
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { checkBody, mentionedIds } from '../src/body.ts'
 
@@ -88,8 +88,8 @@ describe('checkBody', () => {
       ])
   })
 
-  it('fuzz: never throws, never accepts a forbidden code point, is idempotent', () => {
-    fc.assert(
+  it('fuzz: never throws, never accepts a forbidden code point, is idempotent', async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 200 }), (raw) => {
         const result = checkBody(raw, { maxLength: 1_000, maxLines: 1_000 })
         if (!result.ok) return
@@ -126,8 +126,8 @@ describe('mentionedIds', () => {
     expect(mentionedIds(body, 10)).toHaveLength(11)
   })
 
-  it('fuzz: never throws and only returns valid ids', () => {
-    fc.assert(
+  it('fuzz: never throws and only returns valid ids', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 300 }), (text) => {
         for (const id of mentionedIds(text)) expect(id).toMatch(/^[A-Za-z0-9_.:@-]{1,128}$/)
       }),
