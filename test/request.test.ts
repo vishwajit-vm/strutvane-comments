@@ -2,7 +2,7 @@
  * Request bodies, page queries, responses and the problem catalog: the parsers are strict and
  * fuzzed, and nothing a client sends can reach an object prototype or come back unbounded.
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { COMMENTS_PROBLEM_CODES, CommentsProblem, isTenantRequired } from '../src/errors.ts'
 import { parsePage } from '../src/http/handlers.ts'
@@ -94,7 +94,7 @@ describe('readJsonObject', () => {
 
   it('fuzz: any input is an object or a problem, never a crash', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.string({ maxLength: 200 }), async (text) => {
+      fc.property(fc.string({ maxLength: 200 }), async (text) => {
         try {
           const value = await readJsonObject(request(text), 150, catalog)
           expect(typeof value).toBe('object')
@@ -132,8 +132,8 @@ describe('parsePage', () => {
     })
   })
 
-  it('fuzz: anything else is a 400 problem', () => {
-    fc.assert(
+  it('fuzz: anything else is a 400 problem', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 40 }), fc.string({ maxLength: 20 }), (name, value) => {
         try {
           const page = parsePage(new URLSearchParams([[name, value]]))
