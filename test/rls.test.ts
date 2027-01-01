@@ -56,14 +56,17 @@ describe('row-level security (PGlite, runtime role)', () => {
       body: { body: 'secret' },
     })
     for (const table of ['comments', 'comment_reactions']) {
-      const unscoped = await fx.app.run(() =>
-        runWithoutTenant('attack test', () =>
-          fx.connection.run(
-            unsafeRaw('attack test', sql`SELECT COUNT(*) AS n FROM ${sql.id(table)}`),
+      // RLS would show the runtime role no rows without a tenant, so framework 0.8 refuses the
+      // statement instead of answering 0 (framework#188).
+      await expect(
+        fx.app.run(() =>
+          runWithoutTenant('attack test', () =>
+            fx.connection.run(
+              unsafeRaw('attack test', sql`SELECT COUNT(*) AS n FROM ${sql.id(table)}`),
+            ),
           ),
         ),
-      )
-      expect(Number(unscoped.rows[0]?.['n'])).toBe(0)
+      ).rejects.toMatchObject({ code: 'tenant_bypass_blocked_by_rls' })
     }
     const asB = await fx.app.run(() =>
       runWithoutTenant('attack test', () =>
