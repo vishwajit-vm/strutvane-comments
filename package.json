@@ -1,6 +1,6 @@
 {
   "name": "@strutvane/comments",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Threaded comments, @mentions and reactions on any record of a Strutvane app: tenant-scoped, authorized through the app's policies, plain text only (XSS-safe by design).",
   "keywords": [
     "strutvane",
