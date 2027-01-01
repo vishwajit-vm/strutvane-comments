@@ -11,7 +11,7 @@ Threaded comments, @mentions and reactions on any record of a [Strutvane](https:
 | Package | `@strutvane/comments` (0.1.0 on npm) |
 | Needs | `@strutvane/framework` `^0.5.0 || ^0.6.0` (peer) |
 | Design | [`RFC.md`](./RFC.md) (threat model in §13) |
-| License | MIT |
+| License | MIT © Vishwajit Mall |
 
 ## Install
 
@@ -152,3 +152,9 @@ npm run ci     # Biome, tsc, Vitest with coverage, tsdown
 ```
 
 No Docker: the tests run SQLite (`node:sqlite`) and PGlite (PostgreSQL in WebAssembly, with a non-owner role for row-level security) in process.
+
+## Author
+
+Strutvane is created and maintained by **Vishwajit Mall** — [@vishwajitvm](https://github.com/vishwajitvm) · vishwajitmall50@gmail.com
+
+Trademarks: see [TRADEMARKS.md](TRADEMARKS.md).
