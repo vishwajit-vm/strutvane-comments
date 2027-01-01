@@ -8,7 +8,7 @@ Project memory for Claude Code in this repository. Keep it short, accurate and c
 
 ## What this repo is
 
-Threaded comments, @mentions and reactions on any record of a Strutvane app (catalogue item 22). Comments attach to the tables listed in `config/comments.ts` by subject table + id; a JSON API under `/api/comments` reads and writes them, authorized through the subject model's policy (`view`, `comment`) and the `Comment` policy (`moderate`). An **add-on**: depends only on `@strutvane/framework` (peer + dev, `^0.5.0`; dev pinned to 0.5.8) through its public subpaths, never on another add-on. Design: `RFC.md` (to be ported to the hub).
+Threaded comments, @mentions and reactions on any record of a Strutvane app (catalogue item 22). Comments attach to the tables listed in `config/comments.ts` by subject table + id; a JSON API under `/api/comments` reads and writes them, authorized through the subject model's policy (`view`, `comment`) and the `Comment` policy (`moderate`). An **add-on**: depends only on `@strutvane/framework` (peer + dev, `^0.5.0`; dev pinned to 0.8.0) through its public subpaths, never on another add-on. Design: `RFC.md` (to be ported to the hub).
 
 ## Status
 
